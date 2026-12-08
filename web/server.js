@@ -1524,21 +1524,26 @@ app.post("/api/analyze",async function(req,res){
       logOperation(req.operationId,"history_save_started","שומרים את הניתוח ואת פרטי השיר בהיסטוריית החשבון");
       try{
         historyId=await saveAnalysisHistory(accountId,finalAnalysis,{audioPath:savedAudioPath,originalFilename:req.file.originalname||filenameHintValue,mimeType:req.file.mimetype||mimeType,fileSize:stat.size ,audioSha256:audioSha256ForMatch,durationMs:Number(finalAnalysis.duration)>0?Math.round(Number(finalAnalysis.duration)*1000):Math.round(Number(audioMetadata.duration||0)*1000)});
+        logOperation(req.operationId,"history_save_completed","השיר נשמר אוטומטית בחשבון"+(historyId?" (מזהה "+historyId+")":""));
       }catch(historyError){
-        if(savedAudioPath)await deleteSongFromStorage(savedAudioPath);
-        throw historyError;
+        const historyDetail=String(historyError&&historyError.message||historyError).slice(0,260);
+        if(savedAudioPath){await deleteSongFromStorage(savedAudioPath);savedAudioPath="";}
+        logOperation(req.operationId,"history_save_warning","הניתוח עצמו הושלם, אך שמירתו בהיסטוריה נכשלה זמנית; התוצאה תישלח לדפדפן ולא תיזרק. "+historyDetail,"warning");
       }
-      logOperation(req.operationId,"history_save_completed","השיר נשמר אוטומטית בחשבון"+(historyId?" (מזהה "+historyId+")":""));
     }
     pendingVerifications.set(req.operationId,{audioBase64:audioBase64,mimeType:mimeType,first:finalAnalysis,transcriptionWords:(transcriptionEvidence&&transcriptionEvidence.words)||[],historyId:historyId,filename:filenameHintValue,audioMetadata:audioMetadata,createdAt:Date.now()});
 
     currentStage="quota_commit";
     let quotaStatus=null;
     if(usageReservation){
-      logOperation(req.operationId,"quota_commit_started","מעדכנים את ניצול המכסה השבועית לאחר ניתוח שהושלם");
-      await commitDailyUsage(accountIdForUser(req.auth.session.user),usageReservation.date,usageReservation.reservationKey);
-      logOperation(req.operationId,"quota_commit_completed","המכסה השבועית עודכנה");
-      if(!req.auth.premium) quotaStatus=await getDailyUsage(accountIdForUser(req.auth.session.user));
+      try{
+        logOperation(req.operationId,"quota_commit_started","מעדכנים את ניצול המכסה השבועית לאחר ניתוח שהושלם");
+        await commitDailyUsage(accountIdForUser(req.auth.session.user),usageReservation.date,usageReservation.reservationKey);
+        logOperation(req.operationId,"quota_commit_completed","המכסה השבועית עודכנה");
+        if(!req.auth.premium) quotaStatus=await getDailyUsage(accountIdForUser(req.auth.session.user));
+      }catch(quotaError){
+        logOperation(req.operationId,"quota_commit_warning","הניתוח הושלם, אך עדכון המכסה לא אומת בגלל תקלה זמנית בשמירת הנתונים: "+String(quotaError&&quotaError.message||quotaError).slice(0,240),"warning");
+      }
     }
 
     currentStage="response";
@@ -1548,7 +1553,7 @@ app.post("/api/analyze",async function(req,res){
     if(usageReservation)await releaseDailyUsage(accountIdForUser(req.auth.session.user),usageReservation.reservationKey);
     let detail=String(error&&error.message||error);
     if(req.auth&&req.auth.apiKey)detail=detail.split(req.auth.apiKey).join("[מפתח מוסתר]");
-    const prefix=currentStage==="chordino"||currentStage==="evidence_collection"?"ניתוח אודיו/Chordino: ":"Gemini: ";
+    const prefix=currentStage==="chordino"||currentStage==="evidence_collection"?"ניתוח אודיו/Chordino: ":currentStage==="history_save"||currentStage==="quota_commit"?"שמירת נתונים: ":"Gemini: ";
     const status=currentStage==="chordino"||currentStage==="evidence_collection"?502:500;
     logOperation(req.operationId,"failed","כשל בשלב "+currentStage+" לאחר "+(Date.now()-startedAt)+"ms; HTTP "+status+"; קוד "+String(error&&error.geminiCode||error&&error.code||"לא זמין")+"; פירוט: "+detail.slice(0,500),"error");
     res.status(status).json({error:prefix+(detail||"ניתוח השיר נכשל"),operationId:req.operationId,stage:currentStage});
