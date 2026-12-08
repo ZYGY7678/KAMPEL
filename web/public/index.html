@@ -107,7 +107,7 @@ body.theme-day .top{background:rgba(248,251,255,.92);border-color:rgba(38,68,94,
 body.theme-day .card{background:linear-gradient(180deg,rgba(255,255,255,.96),rgba(244,248,252,.93));color:#172333;box-shadow:0 18px 50px rgba(40,69,96,.12)}
 body.theme-day .word{color:#172333}body.theme-day .hero p,body.theme-day .side p,body.theme-day .ready-meta p,body.theme-day .tool label{color:#607287}
 body.theme-day .pill,body.theme-day .secondary,body.theme-day .ghost,body.theme-day .presets button,body.theme-day .segment button,body.theme-day .audio-mode-btn{background:rgba(24,58,84,.04);color:#2b4054;border-color:rgba(38,68,94,.14)}
-body.theme-day .font-size-select,body.theme-day .account-dialog input,body.theme-day #apiKeyInput,body.theme-day .auth-instrument select{background:#fff;color:#172333;border-color:rgba(38,68,94,.16)}
+body.theme-day .font-size-select,body.theme-day .account-dialog input,body.theme-day #apiKeyInput,body.theme-day #apiKeyInput2,body.theme-day .auth-instrument select{background:#fff;color:#172333;border-color:rgba(38,68,94,.16)}
 body.theme-day .drop{background:linear-gradient(180deg,rgba(255,255,255,.92),rgba(241,247,251,.96))}
 body.theme-day .drop-icon{background:#e8f1f6;color:#287089}body.theme-day .upload-circle:before{background:#fff;border-color:rgba(38,68,94,.12)}
 .settings-trigger{width:38px!important;height:38px;padding:0!important;display:grid;place-items:center;border-radius:12px!important;font-size:17px}
@@ -221,7 +221,9 @@ body.theme-day .search-form input,body.theme-day .search-form textarea{backgroun
 <div id="accountAccessStatus" style="color:#8da1b8;font-size:12px;line-height:1.6">1. היכנס או הירשם · 2. הזן מפתח Gemini API</div>
 <div id="apiAccessPanel" style="margin-top:12px">
 <label for="apiKeyInput" style="display:block;color:#9eb2c7;font-size:12px;margin-bottom:6px">מפתח Gemini API אישי — חובה לפני העלאת קובץ</label>
-<input id="apiKeyInput" type="password" autocomplete="off" placeholder="הדבק כאן את מפתח ה־API" style="width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:#071522;color:#edf5ff">
+<input id="apiKeyInput" type="password" autocomplete="off" placeholder="מפתח 1 — תמלול השיר" style="width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:#071522;color:#edf5ff">
+<label for="apiKeyInput2" style="display:block;color:#9eb2c7;font-size:12px;margin:12px 0 6px">מפתח Gemini API שני — ניתוח, עיצוב ואימות</label>
+<input id="apiKeyInput2" type="password" autocomplete="off" placeholder="מפתח 2 — ניתוח התוצאה" style="width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:#071522;color:#edf5ff">
 <div class="access-links"><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">יצירת מפתח ב־Google AI Studio ↗</a><span>·</span><a href="https://mitmachim.top/post/1207480" target="_blank" rel="noopener">המדריך שלי להוצאת מפתח API ↗</a></div>
 </div>
 <div id="uploadGateMessage" class="gate-note">יש להתחבר עם Google ולהזין מפתח Gemini API כדי להעלות קובץ</div>
@@ -277,9 +279,11 @@ body.theme-day .search-form input,body.theme-day .search-form textarea{backgroun
       <h2>כמעט סיימנו 🎯</h2>
       <span class="instrument-badge">מפתח Gemini API</span>
     </div>
-    <p>כדי לנתח שירים צריך להזין את מפתח ה־Gemini API האישי שלך. אחרי השמירה דף בקשת המפתח ייעלם מהממשק.</p>
-    <label for="apiKeyOnboarding">מפתח Gemini API</label>
-    <input id="apiKeyOnboarding" type="password" autocomplete="off" placeholder="הדבק כאן את המפתח">
+    <p>הזן שני מפתחות Gemini API נפרדים: הראשון לתמלול השיר והשני לניתוח התוצאה, עיצוב ואימות.</p>
+    <label for="apiKeyOnboarding">מפתח 1 — תמלול השיר</label>
+    <input id="apiKeyOnboarding" type="password" autocomplete="off" placeholder="הדבק את המפתח הראשון">
+    <label for="apiKeyOnboarding2" style="display:block;margin-top:12px">מפתח 2 — ניתוח התוצאה</label>
+    <input id="apiKeyOnboarding2" type="password" autocomplete="off" placeholder="הדבק את המפתח השני">
     <div class="api-onboarding-actions">
       <a class="primary" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">🔑 הוצאת מפתח API</a>
       <a class="secondary" href="https://mitmachim.top/post/1207480" target="_blank" rel="noopener">הסתבכת? יש מדריך פשוט ביותר!</a>
@@ -466,6 +470,7 @@ var downloadReturnPromptShown = false;
 
 window.accountState = accountState;
 function currentApiKey(){return String(document.getElementById("apiKeyInput").value||"").trim();}
+function currentAnalysisApiKey(){return String(document.getElementById("apiKeyInput2").value||"").trim();}
 async function openMySongs(){
   if(!accountState.authenticated){setError("homeError","יש להתחבר כדי לראות את השירים שלך");return;}
   var modal=document.getElementById("mySongsModal"),list=document.getElementById("mySongsList");
@@ -593,7 +598,7 @@ async function searchSong(){
   if(artist.length<2||title.length<2){status.textContent="יש להזין שם מלא של הזמר ושם מלא של השיר.";return;}
   btn.disabled=true;status.textContent="Gemini מחפש בגוגל ומאמת את התוצאה…";result.innerHTML="";
   try{
-    var r=await fetch("/api/search-song",{method:"POST",credentials:"include",cache:"no-store",headers:{"Content-Type":"application/json","X-Gemini-API-Key":currentApiKey()},body:JSON.stringify({artist:artist,title:title,details:details})});
+    var r=await fetch("/api/search-song",{method:"POST",credentials:"include",cache:"no-store",headers:{"Content-Type":"application/json","X-Gemini-Analysis-Key":currentAnalysisApiKey()},body:JSON.stringify({artist:artist,title:title,details:details})});
     var data=await r.json().catch(function(){return{}});
     if(!r.ok)throw new Error(data.error||"חיפוש השיר נכשל");
     searchSongResult=data;
@@ -637,29 +642,37 @@ function clearDownloadReturnState(){
   var card=document.getElementById("downloadReturnCard");if(card)card.classList.add("hidden");
 }
 function showApiOnboarding(){
-  if(currentApiKey()){hideApiOnboarding();return;}
+  if(currentApiKey()&&currentAnalysisApiKey()){hideApiOnboarding();return;}
   var modal=document.getElementById("apiOnboardingModal");
-  var input=document.getElementById("apiKeyOnboarding");
-  if(input)input.value="";
+  var input=document.getElementById("apiKeyOnboarding"),input2=document.getElementById("apiKeyOnboarding2");
+  if(input)input.value=currentApiKey();
+  if(input2)input2.value=currentAnalysisApiKey();
   if(modal)modal.classList.remove("hidden");
 }
 function hideApiOnboarding(){var modal=document.getElementById("apiOnboardingModal");if(modal)modal.classList.add("hidden");}
 function saveApiOnboardingKey(){
-  var input=document.getElementById("apiKeyOnboarding"),value=String(input&&input.value||"").trim(),error=document.getElementById("apiOnboardingError");
-  if(!value){if(error)error.textContent="יש להדביק מפתח Gemini API";return;}
+  var input=document.getElementById("apiKeyOnboarding"),input2=document.getElementById("apiKeyOnboarding2");
+  var value=String(input&&input.value||"").trim(),value2=String(input2&&input2.value||"").trim(),error=document.getElementById("apiOnboardingError");
+  if(!value||!value2){if(error)error.textContent="יש להזין את שני המפתחות לפני השמירה";return;}
   document.getElementById("apiKeyInput").value=value;
-  try{localStorage.setItem("chordStudioGeminiKey",value);localStorage.removeItem("chordStudioGeminiKey2");}catch(e){}
+  document.getElementById("apiKeyInput2").value=value2;
+  persistGeminiKeys();
   if(error)error.textContent="";
   hideApiOnboarding();
   updateUploadGate();
 }
-try{var rememberedGeminiKey=localStorage.getItem("chordStudioGeminiKey");if(rememberedGeminiKey)document.getElementById("apiKeyInput").value=rememberedGeminiKey;}catch(e){}
+try{
+  var rememberedGeminiKey=localStorage.getItem("chordStudioGeminiKey");
+  var rememberedGeminiKey2=localStorage.getItem("chordStudioGeminiKey2");
+  if(rememberedGeminiKey)document.getElementById("apiKeyInput").value=rememberedGeminiKey;
+  if(rememberedGeminiKey2)document.getElementById("apiKeyInput2").value=rememberedGeminiKey2;
+}catch(e){}
 async function adminSetPremium(enabled){var email=String(document.getElementById("adminEmail").value||"").trim(),status=document.getElementById("adminStatus");if(!email){status.textContent="יש להזין כתובת אימייל";return;}try{var r=await fetch("/api/admin/premium",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:email,enabled:enabled})}),data=await r.json();if(!r.ok)throw new Error(data.error||"הפעולה נכשלה");status.textContent=enabled?"Premium אושר עבור "+email:"Premium הוסר עבור "+email;}catch(e){status.textContent=e.message||"הפעולה נכשלה";}}
 function uploadGateReason(){
   var remaining=accountState.weeklyRemaining!=null?Number(accountState.weeklyRemaining):Number(accountState.dailyRemaining);
   var resetAt=accountState.weeklyResetAt||accountState.dailyResetAt;
   if(!accountState.authenticated)return "האתר פתוח לשימוש — מרענן גישה";
-  if(!currentApiKey())return "יש להזין מפתח Gemini API כדי לנתח שיר";
+  if(!currentApiKey()||!currentAnalysisApiKey())return "יש להזין שני מפתחות Gemini API: אחד לתמלול ואחד לניתוח";
   if(!accountState.premium&&!Number.isFinite(remaining))return "בודקים את המכסה השבועית — המתן לרענון מצב החשבון";
   if(!accountState.premium&&Number.isFinite(remaining)&&remaining<=0&&resetAt)return "המכסה השבועית נוצלה — אפשר לנתח שוב בעוד "+formatQuotaCountdown(resetAt);
   return "";
@@ -670,7 +683,7 @@ function updateUploadGate(){
   var note=document.getElementById("uploadGateMessage");if(note)note.textContent=can?"✓ הכול מוכן — אפשר להעלות שיר":reason;
   var apiPanel=document.getElementById("apiAccessPanel");if(apiPanel)apiPanel.classList.remove("hidden");
   var adminPanel=document.getElementById("adminPanel"),adminMenu=document.getElementById("adminMenuItem");if(adminPanel)adminPanel.classList.toggle("hidden",!accountState.isAdmin);if(adminMenu)adminMenu.classList.toggle("hidden",!accountState.isAdmin);
-  var status=document.getElementById("accountAccessStatus");if(status)status.textContent=currentApiKey()?"גישה פתוחה · מפתח API שמור":"גישה פתוחה · יש להזין מפתח API";
+  var status=document.getElementById("accountAccessStatus");if(status)status.textContent=currentApiKey()&&currentAnalysisApiKey()?"גישה פתוחה · שני מפתחות API שמורים":"יש להזין שני מפתחות API — לתמלול ולניתוח";
   var premiumMenuLabel=document.getElementById("sidePremiumMenuLabel"),premiumMenuIcon=document.getElementById("sidePremiumMenuIcon"),premiumMenuHint=document.getElementById("sidePremiumMenuHint");if(premiumMenuLabel)premiumMenuLabel.textContent=accountState.premium?"הנך פרימיום":"שדרוג ל־Premium";if(premiumMenuIcon)premiumMenuIcon.textContent=accountState.premium?"👑":"⭐";if(premiumMenuHint)premiumMenuHint.textContent=accountState.premium?"כל תכונות הפרימיום פעילות בחשבונך":"מצב החשבון ואפשרויות השדרוג";
   var badge=document.getElementById("planBadge"),desc=document.getElementById("planDescription"),daily=document.getElementById("dailyStatus"),upgrade=document.getElementById("upgradeBtn"),refresh=document.getElementById("refreshPlanBtn"),paymentNote=document.getElementById("paymentNote"),offerEl=document.getElementById("premiumOffer");
   if(badge){badge.textContent=accountState.premium?"Premium":"מצב רגיל";badge.classList.toggle("premium",Boolean(accountState.premium));}
@@ -831,11 +844,11 @@ async function acceptSongMatch(){
 }
 function declineSongMatch(){if(!pendingSongMatch)return;closeSongMatchModal();analyze({skipSongReuse:true});}
 
-async function _runAnalysis(options){options=options||{};try{stopAnalysisMessages();var authCheck=await fetch("/api/auth/me",{cache:"no-store",credentials:"include"}),authData=await authCheck.json();accountState=Object.assign(accountState,authData||{});window.accountState=accountState;}catch(e){}if(!canUploadNewSong()){setError("readyError",uploadGateReason());setStage("home");updateUploadGate();return;}if(!selectedFile)return;setStage("processing");setUploadProgress(0,"מכין את השיר להעלאה…");activityLogEvents=[];lastErrorLogText="";document.getElementById("activityEvents").innerHTML='<div class="activity-empty">ממתין לאירוע הראשון מהשרת…</div>';document.getElementById("activityLog").classList.remove("hidden");document.getElementById("activityState").textContent="מתחבר לשרת";addActivityEvent({time:new Date().toISOString(),stage:"client_file_ready",level:"info",message:"הקובץ נבחר: "+String(selectedFile.name||"ללא שם")+" · "+(selectedFile.size/1048576).toFixed(2)+" MB · סוג "+String(selectedFile.type||"לא זוהה")});addActivityEvent({time:new Date().toISOString(),stage:"client_upload_started",level:"info",message:"הדפדפן התחיל להעלות את הקובץ; ממתינים לאישור השרת"});var opId="op-"+Date.now()+"-"+Math.random().toString(36).slice(2,9),pollState={count:0,stopped:false};pollOperation(opId,pollState);var fd=new FormData();fd.append("audio",selectedFile);fd.append("chordEngine","chordino");if(options.skipSongReuse)fd.append("skipGlobalReuse","1");try{var data=await new Promise(function(resolve,reject){var xhr=new XMLHttpRequest();xhr.open("POST","/api/analyze");xhr.withCredentials=true;xhr.setRequestHeader("X-Operation-Id",opId);xhr.setRequestHeader("X-Gemini-API-Key",currentApiKey());var lastUploadMilestone=0;xhr.upload.addEventListener("progress",function(e){if(e.lengthComputable){var p=e.total?e.loaded/e.total*100:0;setUploadProgress(p,p>=100?"ההעלאה הושלמה, ממתין לניתוח…":"מעלה את השיר לשרת…");var milestone=Math.floor(p/20)*20;if(milestone>=20&&milestone>lastUploadMilestone){lastUploadMilestone=milestone;addActivityEvent({time:new Date().toISOString(),stage:"client_upload_progress",level:"info",message:"העלאת הקובץ: "+Math.min(100,milestone)+"% ("+Math.round(e.loaded/1024)+" KB מתוך "+Math.round(e.total/1024)+" KB)"})}}});xhr.upload.addEventListener("load",function(){startAnalysisMessages();document.getElementById("uploadStatus").textContent="ההעלאה הסתיימה — בודקים את הקובץ ומתמללים מילים ואקורדים…"});xhr.addEventListener("load",function(){var result;try{result=JSON.parse(xhr.responseText)}catch(e){var ct=xhr.getResponseHeader("content-type")||"לא צוין",preview=String(xhr.responseText||"").replace(/\s+/g," ").slice(0,350),detail="תשובה לא תקינה מהשרת · HTTP "+xhr.status+" · Content-Type "+ct+" · תוכן: "+(preview||"ריק");addActivityEvent({time:new Date().toISOString(),stage:"invalid_server_response",level:"error",message:detail});reject(new Error("השרת החזיר תשובה לא תקינה (HTTP "+xhr.status+", "+ct+"). "+(preview?preview.slice(0,180):"גוף התשובה ריק")));return}if(xhr.status<200||xhr.status>=300){var msg=result.error||"הניתוח נכשל";addActivityEvent({time:new Date().toISOString(),stage:"server_error_response",level:"error",message:"השרת החזיר HTTP "+xhr.status+": "+String(msg).slice(0,300)});reject(new Error(msg));return}addActivityEvent({time:new Date().toISOString(),stage:"response_received",level:"success",message:"התקבלה תשובת ניתוח תקינה מהשרת"});resolve(result)});xhr.addEventListener("error",function(){reject(new Error("שגיאת תקשורת בזמן העלאת השיר"))});xhr.addEventListener("abort",function(){reject(new Error("העלאת השיר בוטלה"))});xhr.timeout=1200000;xhr.addEventListener("timeout",function(){reject(new Error("השרת לא החזיר תוצאה לאחר 20 דקות. בדוק את יומן הפעולות ונסה שוב."))});xhr.send(fd)});if(data&&data.match&&data.match.id){pollState.stopped=true;stopAnalysisMessages();setUploadProgress(100,"מצאנו שיר שכבר נותח — בודקים איתך לפני ניתוח מחדש");openSongMatchModal(data.match);return;}
+async function _runAnalysis(options){options=options||{};try{stopAnalysisMessages();var authCheck=await fetch("/api/auth/me",{cache:"no-store",credentials:"include"}),authData=await authCheck.json();accountState=Object.assign(accountState,authData||{});window.accountState=accountState;}catch(e){}if(!canUploadNewSong()){setError("readyError",uploadGateReason());setStage("home");updateUploadGate();return;}if(!selectedFile)return;setStage("processing");setUploadProgress(0,"מכין את השיר להעלאה…");activityLogEvents=[];lastErrorLogText="";document.getElementById("activityEvents").innerHTML='<div class="activity-empty">ממתין לאירוע הראשון מהשרת…</div>';document.getElementById("activityLog").classList.remove("hidden");document.getElementById("activityState").textContent="מתחבר לשרת";addActivityEvent({time:new Date().toISOString(),stage:"client_file_ready",level:"info",message:"הקובץ נבחר: "+String(selectedFile.name||"ללא שם")+" · "+(selectedFile.size/1048576).toFixed(2)+" MB · סוג "+String(selectedFile.type||"לא זוהה")});addActivityEvent({time:new Date().toISOString(),stage:"client_upload_started",level:"info",message:"הדפדפן התחיל להעלות את הקובץ; ממתינים לאישור השרת"});var opId="op-"+Date.now()+"-"+Math.random().toString(36).slice(2,9),pollState={count:0,stopped:false};pollOperation(opId,pollState);var fd=new FormData();fd.append("audio",selectedFile);fd.append("chordEngine","chordino");if(options.skipSongReuse)fd.append("skipGlobalReuse","1");try{var data=await new Promise(function(resolve,reject){var xhr=new XMLHttpRequest();xhr.open("POST","/api/analyze");xhr.withCredentials=true;xhr.setRequestHeader("X-Operation-Id",opId);xhr.setRequestHeader("X-Gemini-API-Key",currentApiKey());xhr.setRequestHeader("X-Gemini-Analysis-Key",currentAnalysisApiKey());var lastUploadMilestone=0;xhr.upload.addEventListener("progress",function(e){if(e.lengthComputable){var p=e.total?e.loaded/e.total*100:0;setUploadProgress(p,p>=100?"ההעלאה הושלמה, ממתין לניתוח…":"מעלה את השיר לשרת…");var milestone=Math.floor(p/20)*20;if(milestone>=20&&milestone>lastUploadMilestone){lastUploadMilestone=milestone;addActivityEvent({time:new Date().toISOString(),stage:"client_upload_progress",level:"info",message:"העלאת הקובץ: "+Math.min(100,milestone)+"% ("+Math.round(e.loaded/1024)+" KB מתוך "+Math.round(e.total/1024)+" KB)"})}}});xhr.upload.addEventListener("load",function(){startAnalysisMessages();document.getElementById("uploadStatus").textContent="ההעלאה הסתיימה — בודקים את הקובץ ומתמללים מילים ואקורדים…"});xhr.addEventListener("load",function(){var result;try{result=JSON.parse(xhr.responseText)}catch(e){var ct=xhr.getResponseHeader("content-type")||"לא צוין",preview=String(xhr.responseText||"").replace(/\s+/g," ").slice(0,350),detail="תשובה לא תקינה מהשרת · HTTP "+xhr.status+" · Content-Type "+ct+" · תוכן: "+(preview||"ריק");addActivityEvent({time:new Date().toISOString(),stage:"invalid_server_response",level:"error",message:detail});reject(new Error("השרת החזיר תשובה לא תקינה (HTTP "+xhr.status+", "+ct+"). "+(preview?preview.slice(0,180):"גוף התשובה ריק")));return}if(xhr.status<200||xhr.status>=300){var msg=result.error||"הניתוח נכשל";addActivityEvent({time:new Date().toISOString(),stage:"server_error_response",level:"error",message:"השרת החזיר HTTP "+xhr.status+": "+String(msg).slice(0,300)});reject(new Error(msg));return}addActivityEvent({time:new Date().toISOString(),stage:"response_received",level:"success",message:"התקבלה תשובת ניתוח תקינה מהשרת"});resolve(result)});xhr.addEventListener("error",function(){reject(new Error("שגיאת תקשורת בזמן העלאת השיר"))});xhr.addEventListener("abort",function(){reject(new Error("העלאת השיר בוטלה"))});xhr.timeout=1200000;xhr.addEventListener("timeout",function(){reject(new Error("השרת לא החזיר תוצאה לאחר 20 דקות. בדוק את יומן הפעולות ונסה שוב."))});xhr.send(fd)});if(data&&data.match&&data.match.id){pollState.stopped=true;stopAnalysisMessages();setUploadProgress(100,"מצאנו שיר שכבר נותח — בודקים איתך לפני ניתוח מחדש");openSongMatchModal(data.match);return;}
 pollState.stopped=true;stopAnalysisMessages();setUploadProgress(100,"הניתוח הושלם!");analysis=data.analysis||data;currentOperationId=data.operationId||opId;currentHistoryId=String(data.historyId||"");shift=0;simplifyMode="simple";if(!accountState.premium){accountState.weeklyRemaining=Number.isFinite(Number(data.weeklyRemaining))?Number(data.weeklyRemaining):Number(data.dailyRemaining)||0;accountState.weeklyResetAt=data.weeklyResetAt||data.dailyResetAt;accountState.dailyRemaining=accountState.weeklyRemaining;accountState.dailyResetAt=accountState.weeklyResetAt;}setStage("editor");renderEditor();showVerificationReady();updateUploadGate()}catch(e){pollState.stopped=true;try{var logResponse=await fetch("/api/operations/"+encodeURIComponent(opId),{cache:"no-store",credentials:"include"});if(logResponse.ok){var logData=await logResponse.json(),logEvents=logData.events||[];while(pollState.count<logEvents.length)addActivityEvent(logEvents[pollState.count++]);}}catch(logError){}stopAnalysisMessages();document.getElementById("activityState").textContent="נכשלה";addActivityEvent({time:new Date().toISOString(),stage:"client_failed",level:"error",message:"התהליך נעצר בדפדפן: "+String(e.message||e).slice(0,350)});setStage("ready");setError("readyError",e.message||"אירעה שגיאה");updateUploadGate()}}
 async function analyze(options){if(analysisInFlight)return;analysisInFlight=true;try{return await _runAnalysis(options||{})}finally{analysisInFlight=false}}
 function showVerificationReady(){var panel=document.getElementById("verificationPanel");if(!currentOperationId){panel.classList.add("hidden");return}panel.classList.remove("hidden");document.getElementById("verificationStatus").textContent="הניתוח הראשוני מוכן להצגה";var btn=document.getElementById("verifyBtn");btn.disabled=false;btn.textContent="בדוק ואמת אקורדים ומילים"}
-async function verifyAnalysis(){if(!currentOperationId||!analysis)return;if(!accountState.authenticated){setError("editorError","יש להתחבר עם Google לפני האימות");return;}if(!currentApiKey()){setError("editorError","יש להזין מפתח Gemini API לפני האימות");return;}var btn=document.getElementById("verifyBtn"),status=document.getElementById("verificationStatus");btn.disabled=true;btn.textContent="האימות מתבצע…";status.textContent="Gemini 3.8 Flash בודק את הניתוח ברקע — אפשר להמשיך לעבוד";try{var r=await fetch("/api/verify/"+encodeURIComponent(currentOperationId),{method:"POST",credentials:"include",headers:{"Content-Type":"application/json","X-Gemini-API-Key":currentApiKey()}}),data=await r.json();if(!r.ok)throw new Error(data.error||"האימות נכשל");analysis=data.analysis;renderEditor();status.textContent="האימות הושלם והתוצאה עודכנה";btn.textContent="האימות הושלם";}catch(e){status.textContent="האימות לא הצליח — הניתוח הראשוני נשמר";btn.disabled=false;btn.textContent="נסה אימות שוב";setError("editorError",e.message||"האימות נכשל")}}
+async function verifyAnalysis(){if(!currentOperationId||!analysis)return;if(!accountState.authenticated){setError("editorError","יש להתחבר עם Google לפני האימות");return;}if(!currentApiKey()){setError("editorError","יש להזין מפתח Gemini API לפני האימות");return;}var btn=document.getElementById("verifyBtn"),status=document.getElementById("verificationStatus");btn.disabled=true;btn.textContent="האימות מתבצע…";status.textContent="Gemini 3.8 Flash בודק את הניתוח ברקע — אפשר להמשיך לעבוד";try{var r=await fetch("/api/verify/"+encodeURIComponent(currentOperationId),{method:"POST",credentials:"include",headers:{"Content-Type":"application/json","X-Gemini-Analysis-Key":currentAnalysisApiKey()}}),data=await r.json();if(!r.ok)throw new Error(data.error||"האימות נכשל");analysis=data.analysis;renderEditor();status.textContent="האימות הושלם והתוצאה עודכנה";btn.textContent="האימות הושלם";}catch(e){status.textContent="האימות לא הצליח — הניתוח הראשוני נשמר";btn.disabled=false;btn.textContent="נסה אימות שוב";setError("editorError",e.message||"האימות נכשל")}}
 function loadDemo(){analysis=DEMO;shift=0;simplifyMode="simple";selectedFile=null;audioUrl="";setStage("editor");renderEditor()}
 
 var NOTE_INDEX={C:0,"C#":1,Db:1,D:2,"D#":3,Eb:3,E:4,F:5,"F#":6,Gb:6,G:7,"G#":8,Ab:8,A:9,"A#":10,Bb:10,B:11};
@@ -1110,15 +1123,18 @@ async function loadAccountState(){
 function startPremiumCheckout(){openDeveloperMessage("premium");}
 function persistGeminiKeys(){
  try{
-   var key=currentApiKey();
+   var key=currentApiKey(),key2=currentAnalysisApiKey();
    if(key)localStorage.setItem("chordStudioGeminiKey",key);else localStorage.removeItem("chordStudioGeminiKey");
-   localStorage.removeItem("chordStudioGeminiKey2");
-   var onboarding=document.getElementById("apiKeyOnboarding");if(onboarding)onboarding.value=key;
+   if(key2)localStorage.setItem("chordStudioGeminiKey2",key2);else localStorage.removeItem("chordStudioGeminiKey2");
+   var onboarding=document.getElementById("apiKeyOnboarding"),onboarding2=document.getElementById("apiKeyOnboarding2");
+   if(onboarding)onboarding.value=key;if(onboarding2)onboarding2.value=key2;
  }catch(e){}
- setError("homeError","");if(key)hideApiOnboarding();updateUploadGate();
+ setError("homeError","");if(currentApiKey()&&currentAnalysisApiKey())hideApiOnboarding();updateUploadGate();
 }
 document.getElementById("apiKeyInput").addEventListener("input",persistGeminiKeys);
-document.getElementById("apiKeyOnboarding").addEventListener("input",function(){var value=String(this.value||"").trim();document.getElementById("apiKeyInput").value=value;});
+document.getElementById("apiKeyInput2").addEventListener("input",persistGeminiKeys);
+document.getElementById("apiKeyOnboarding").addEventListener("input",function(){document.getElementById("apiKeyInput").value=String(this.value||"").trim();});
+document.getElementById("apiKeyOnboarding2").addEventListener("input",function(){document.getElementById("apiKeyInput2").value=String(this.value||"").trim();});
 
 async function logoutGoogle(){try{var r=await fetch("/api/auth/logout",{method:"POST",credentials:"same-origin",cache:"no-store"});if(!r.ok)throw new Error("ההתנתקות נכשלה");accountState={authenticated:false,premium:false,plan:"standard"};window.accountState=accountState;await loadAccountState();closeAuth();}catch(e){setError("homeError",e.message||"ההתנתקות נכשלה");}}
 document.getElementById("account").addEventListener("click",openAccount);document.getElementById("authInstrument").addEventListener("change",function(){setInstrument(this.value)});document.addEventListener("keydown",function(e){if(e.key==="Escape"){closeThemeSettings();closeChordActions();closeDiagram();closeSideMenu();}});document.getElementById("songMatchYes").addEventListener("click",acceptSongMatch);document.getElementById("songMatchNo").addEventListener("click",declineSongMatch);document.getElementById("loginBtn").addEventListener("click",function(){openAuth("login")});
