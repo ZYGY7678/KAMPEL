@@ -1069,7 +1069,9 @@ async function transcribeWithGemini(apiKey,audioBase64,mimeType,operationIdValue
   const startedAt=Date.now(),maxRetries=10,retryDelayMs=60000;
   for(let attempt=0;;attempt++){
     const controller=new AbortController();
-    const timeoutMs=Math.max(30000,Number(process.env.GEMINI_TIMEOUT_MS)||240000);
+    const timeoutMs=stage==="final_reconciliation"
+    ?Math.max(30000,Math.min(90000,Number(process.env.GEMINI_RECONCILIATION_TIMEOUT_MS)||90000))
+    :Math.max(30000,Number(process.env.GEMINI_TIMEOUT_MS)||240000);
     const timeout=setTimeout(function(){controller.abort();},timeoutMs);
     try{
       logOperation(operationIdValue,"transcription_started","מתחיל תמלול מלא באמצעות "+TRANSCRIBE_MODEL+"; ניסיון "+(attempt+1));
@@ -1267,6 +1269,42 @@ async function analyzeChordinoInChunks(filePath,originalName,mimeType,operationI
   return {duration:duration,chords:chords,chunkCount:1};
 }
 
+
+function buildAnalysisFromEvidence(transcriptionEvidence,chordino,audioMetadata,filename) {
+  const duration=Math.max(0,Number(chordino&&chordino.duration)||Number(audioMetadata&&audioMetadata.duration)||0);
+  const sourceWords=Array.isArray(transcriptionEvidence&&transcriptionEvidence.words)?transcriptionEvidence.words:[];
+  const rawText=String(transcriptionEvidence&&transcriptionEvidence.text||"").trim();
+  const lines=[];
+  let current=[];
+  const pushLine=()=>{if(current.length){lines.push({id:"line-"+lines.length,section:"בית "+(lines.length+1),words:current});current=[];}};
+  const addWord=(word,start,end,index)=>{
+    const safeStart=Math.max(0,Number(start)||0),safeEnd=Math.max(safeStart,Number(end)||safeStart);
+    if(current.length&&(current.length>=8||safeStart-Number(current[current.length-1].end)>0.85))pushLine();
+    current.push({id:"word-"+index,text:String(word||"").trim(),start:safeStart,end:safeEnd,chord:null,chordOffset:null});
+  };
+  if(sourceWords.length)sourceWords.forEach((w,i)=>addWord(w&&w.word,w&&w.startOffset,w&&w.endOffset,i));
+  else if(rawText){
+    const tokens=rawText.split(/\s+/).filter(Boolean),step=duration>0?duration/Math.max(tokens.length,1):0.4;
+    tokens.forEach((word,i)=>addWord(word,i*step,Math.min(duration||((i+1)*step),(i+1)*step),i));
+  }
+  pushLine();
+  const stem=String(filename||"").replace(/\.(mp3|wav|m4a|flac|ogg|aac|opus)$/i,"").trim();
+  const parts=stem.split(/\s+(?:-|–|—|\|)\s+/u).map(x=>x.trim()).filter(Boolean);
+  const chords=(Array.isArray(chordino&&chordino.chords)?chordino.chords:[]).map(c=>({
+    start:Math.max(0,Number(c&&c.start)||0),end:Math.max(0,Number(c&&c.end)||0),
+    chord:String(c&&c.chord||"").trim(),confidence:Math.max(0,Math.min(1,Number(c&&c.confidence)||0.8))
+  })).filter(c=>c.chord&&c.end>c.start);
+  const result=cleanAnalysis({
+    title:String(audioMetadata&&audioMetadata.title||"").trim()||(parts.length>1?parts.slice(1).join(" - "):stem),
+    artist:String(audioMetadata&&(audioMetadata.artist||audioMetadata.albumArtist)||"").trim()||(parts.length>1?parts[0]:""),
+    capo:null,key:"",bpm:0,duration:duration,detectedLanguage:"",
+    confidence:sourceWords.length?0.72:0.45,lines:lines,chords:chords
+  });
+  result.chords=chords;
+  placeChordAnchors(result.lines,result.chords);
+  return result;
+}
+
 async function analyzeWithGemini(apiKey,audioBase64,mimeType,prompt,operationIdValue,stage){
  const startedAt=Date.now(),maxRetries=10,retryDelayMs=60000;
  let activeModel=MODEL,usedFallback=false;
@@ -1276,7 +1314,15 @@ async function analyzeWithGemini(apiKey,audioBase64,mimeType,prompt,operationIdV
    const timeoutMs=Math.max(30000,Number(process.env.GEMINI_TIMEOUT_MS)||240000);
    const timeout=setTimeout(function(){controller.abort();},timeoutMs);
    let response;
-   try{response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(activeModel)+":generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":apiKey},body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt},{inline_data:{mime_type:mimeType,data:audioBase64}}]}],generationConfig:{responseMimeType:"application/json",responseSchema:SCHEMA}}),signal:controller.signal});}finally{clearTimeout(timeout);}
+   try{
+    const parts=[{text:prompt}];
+    if(stage!=="final_reconciliation")parts.push({inline_data:{mime_type:mimeType,data:audioBase64}});
+    response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(activeModel)+":generateContent",{
+      method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":apiKey},
+      body:JSON.stringify({contents:[{role:"user",parts:parts}],generationConfig:{responseMimeType:"application/json",responseSchema:SCHEMA}}),
+      signal:controller.signal
+    });
+   }finally{clearTimeout(timeout);}
    const raw=await response.text();let data={};
    try{data=raw?JSON.parse(raw):{};}catch(parseError){const e=new Error("Gemini החזיר גוף תשובה שאינו JSON תקין");e.geminiStatus=response.status;e.geminiCode="INVALID_JSON";e.responsePreview=raw.slice(0,500);throw e;}
    if(!response.ok){const error=new Error(data&&data.error&&data.error.message||"Gemini generation failed");error.geminiStatus=response.status;error.geminiCode=data&&data.error&&data.error.status||"";error.geminiApiCode=data&&data.error&&data.error.code||null;error.retryAfterSeconds=Number(response.headers.get("retry-after"))||0;throw error;}
@@ -1285,9 +1331,9 @@ async function analyzeWithGemini(apiKey,audioBase64,mimeType,prompt,operationIdV
    let parsed;try{parsed=JSON.parse(outputText);}catch(parseError){const e=new Error("Gemini החזיר תוכן שאינו JSON תקין: "+String(parseError.message||parseError).slice(0,180));e.geminiStatus=response.status;e.geminiCode="INVALID_MODEL_JSON";throw e;}
    logOperation(operationIdValue,"gemini_response_received","Gemini החזיר תשובה תקינה; שלב "+stage+", מודל "+activeModel+(usedFallback?" (מודל גיבוי)":"")+", HTTP "+response.status+", ניסיון "+(attempt+1)+", משך "+(Date.now()-startedAt)+"ms");return parsed;
   }catch(error){
-   if(!usedFallback&&activeModel===MODEL){usedFallback=true;activeModel="gemini-3.8-flash";attempt=-1;logOperation(operationIdValue,"gemini_fallback","מודל ברירת המחדל "+MODEL+" נכשל בשלב "+stage+"; מעבר אוטומטי למודל הגיבוי gemini-3.8-flash. פירוט: "+String(error&&error.message||error).slice(0,250),"warning");continue;}
+   if(stage!=="final_reconciliation"&&!usedFallback&&activeModel===MODEL){usedFallback=true;activeModel="gemini-3.8-flash";attempt=-1;logOperation(operationIdValue,"gemini_fallback","מודל ברירת המחדל "+MODEL+" נכשל בשלב "+stage+"; מעבר אוטומטי למודל הגיבוי gemini-3.8-flash. פירוט: "+String(error&&error.message||error).slice(0,250),"warning");continue;}
    const overload=Number(error&&error.geminiStatus)===429||Number(error&&error.geminiStatus)===503||/RESOURCE_EXHAUSTED|UNAVAILABLE|overload|overloaded|high demand|rate.?limit/i.test(String(error&&error.geminiCode||"")+" "+String(error&&error.message||""));
-   if(overload&&attempt<maxRetries){logOperation(operationIdValue,"gemini_overload_retry","מודל הגיבוי עמוס או הגביל בקשות; ניסיון "+(attempt+1)+" נכשל. ניסיון חוזר "+(attempt+2)+" מתוך "+(maxRetries+1)+" בעוד דקה","warning");await new Promise(function(resolve){setTimeout(resolve,retryDelayMs);});continue;}
+   if(stage!=="final_reconciliation"&&overload&&attempt<maxRetries){logOperation(operationIdValue,"gemini_overload_retry","מודל הגיבוי עמוס או הגביל בקשות; ניסיון "+(attempt+1)+" נכשל. ניסיון חוזר "+(attempt+2)+" מתוך "+(maxRetries+1)+" בעוד דקה","warning");await new Promise(function(resolve){setTimeout(resolve,retryDelayMs);});continue;}
    const message=error&&error.name==="AbortError"?"הבקשה ל־Gemini חרגה ממגבלת הזמן":"בקשת Gemini נכשלה";
    logOperation(operationIdValue,"gemini_request_failed",message+"; שלב "+stage+", מודל "+activeModel+", HTTP "+(error&&error.geminiStatus||"לא התקבל")+", קוד "+(error&&error.geminiCode||"לא ידוע")+", ניסיונות "+(attempt+1)+", משך "+(Date.now()-startedAt)+"ms, פירוט: "+String(error&&error.message||error).slice(0,350),"error");throw error;
   }
@@ -1420,17 +1466,27 @@ app.post("/api/analyze",async function(req,res){
 
     currentStage="final_reconciliation";
     logOperation(req.operationId,"final_reconciliation_started","שולחים ל-Gemini Flash Lite את התמלול ואת ציר האקורדים של Chordino כדי לסגור את התוצאה הסופית");
-    const reconciliationPrompt=PRIMARY_PROMPT+
-      metadataPromptBlock(filenameHintValue,audioMetadata)+
-      "\n\nGEMINI 3.5 TRANSCRIBE — COMPLETE TRANSCRIPTION EVIDENCE:\n"+
-      transcript+
-      "\n\nGEMINI 3.5 TRANSCRIBE — WORD TIMESTAMP EVIDENCE (REAL AUDIO OFFSETS):\n"+
-      JSON.stringify((transcriptionEvidence&&transcriptionEvidence.words)||[])+
-      "\n\nCHORDINO — INDEPENDENT CHORD TIMELINE EVIDENCE:\n"+
-      JSON.stringify({source:"Chordino via Sonic Annotator",duration:chordino.duration,chords:chordino.chords})+
-      "\n\nMUSICAL CONTEXT RULES:\n"+
-      "Use the Chordino chord sequence as the primary and authoritative evidence for every chord. Check the ENTIRE timeline carefully from beginning to end, with EXTRA attention to chord changes in the middle and especially the final third and ending of the song; do not stop relying on evidence after the opening section. Use the overall chord movement to establish the tonal center and likely major/minor key. Do not invent, delete, rename, simplify, duplicate, move, or extrapolate chords beyond what the Chordino timeline provides. Preserve chord qualities and timestamps exactly as detected by Chordino. When reconciling lyrics and chords, keep later-section chord changes fully represented rather than defaulting to chords from the beginning.";
-    const finalAnalysis=cleanAnalysis(await analyzeWithGemini(req.auth.apiKey,audioBase64,mimeType,reconciliationPrompt,req.operationId,"final_reconciliation"));
+    const reconciliationPrompt=[
+      "You are a structured lyrics-and-song-metadata formatter. Return ONLY JSON matching the supplied schema.",
+      "Do not analyze or invent chords. Chordino is the sole chord detector; the server will insert its complete timeline unchanged.",
+      "Use the complete Gemini Transcribe text and word-level timestamps as the source for every lyric. Preserve all sung words, repetitions, ad-libs and chronological order.",
+      "Use filename and embedded tags as song-identification clues. Identify title, artist, likely key and BPM only when supported by the supplied evidence and chord sequence.",
+      "Keep word start/end times aligned to the supplied real audio offsets. Do not invent lyrics or omit later sections.",
+      metadataPromptBlock(filenameHintValue,audioMetadata),
+      "COMPLETE TRANSCRIPTION:",
+      transcript,
+      "WORD-LEVEL AUDIO TIMESTAMPS:",
+      JSON.stringify((transcriptionEvidence&&transcriptionEvidence.words)||[]),
+      "AUTHORITATIVE CHORDINO TIMELINE — preserve as context; server will copy it exactly:",
+      JSON.stringify({duration:chordino.duration,chords:chordino.chords})
+    ].join("\n");
+    let finalAnalysis;
+    try {
+      finalAnalysis=cleanAnalysis(await analyzeWithGemini(req.auth.apiKey,audioBase64,mimeType,reconciliationPrompt,req.operationId,"final_reconciliation"));
+    } catch(reconciliationError) {
+      logOperation(req.operationId,"reconciliation_local_fallback","Gemini Flash Lite לא השלים את עיצוב התוצאה; ממשיכים מתמלול Gemini Transcribe ומציר Chordino ללא אובדן נתונים. "+String(reconciliationError&&reconciliationError.message||reconciliationError).slice(0,220),"warning");
+      finalAnalysis=buildAnalysisFromEvidence(transcriptionEvidence,chordino,audioMetadata,filenameHintValue);
+    }
     if(!(finalAnalysis.lines||[]).length)throw new Error("הניתוח הסופי של Gemini לא החזיר תמלול");
     // Chordino is the authoritative chord detector. Gemini contributes lyrics,
     // metadata and key context only; never replace the detected chord timeline.
