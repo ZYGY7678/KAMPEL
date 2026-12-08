@@ -637,9 +637,11 @@ function clearDownloadReturnState(){
   var card=document.getElementById("downloadReturnCard");if(card)card.classList.add("hidden");
 }
 function showApiOnboarding(){
-  if(!accountState.authenticated||currentApiKey()){hideApiOnboarding();return;}
-  hideApiOnboarding();
-  openSideSection("api");
+  if(currentApiKey()){hideApiOnboarding();return;}
+  var modal=document.getElementById("apiOnboardingModal");
+  var input=document.getElementById("apiKeyOnboarding");
+  if(input)input.value="";
+  if(modal)modal.classList.remove("hidden");
 }
 function hideApiOnboarding(){var modal=document.getElementById("apiOnboardingModal");if(modal)modal.classList.add("hidden");}
 function saveApiOnboardingKey(){
@@ -1088,7 +1090,7 @@ async function loadAccountState(){
      if(!currentApiKey())showApiOnboarding();else hideApiOnboarding();
    }else{
      updateMessageMenuVisibility(false,false);
-     account.textContent="לא מחובר";login.classList.remove("hidden");if(register)register.classList.remove("hidden");logout.classList.add("hidden");hideApiOnboarding();
+     account.textContent="גישה פתוחה";login.classList.add("hidden");if(register)register.classList.add("hidden");logout.classList.add("hidden");showApiOnboarding();
    }
    try{await loadPremiumInfo();}catch(premiumError){console.warn("Premium status refresh failed",String(premiumError&&premiumError.message||premiumError));}updateUploadGate();
    var params=new URLSearchParams(location.search),sessionId=params.get("session_id");
@@ -1102,7 +1104,7 @@ async function loadAccountState(){
  }catch(e){
    accountState=Object.assign({},accountState,{authenticated:false,user:null,premium:false,plan:"standard"});window.accountState=accountState;
    var account=document.getElementById("account"),login=document.getElementById("loginBtn"),register=document.getElementById("registerBtn"),logout=document.getElementById("logoutBtn");
-   updateMessageMenuVisibility(false,false);if(account)account.textContent="מצב חשבון לא זמין";if(login)login.classList.remove("hidden");if(register)register.classList.remove("hidden");if(logout)logout.classList.add("hidden");hideApiOnboarding();updateUploadGate();
+   updateMessageMenuVisibility(false,false);if(account)account.textContent="גישה פתוחה";if(login)login.classList.add("hidden");if(register)register.classList.add("hidden");if(logout)logout.classList.add("hidden");showApiOnboarding();updateUploadGate();
  }
 }
 function startPremiumCheckout(){openDeveloperMessage("premium");}
@@ -1121,7 +1123,7 @@ document.getElementById("apiKeyOnboarding").addEventListener("input",function(){
 async function logoutGoogle(){try{var r=await fetch("/api/auth/logout",{method:"POST",credentials:"same-origin",cache:"no-store"});if(!r.ok)throw new Error("ההתנתקות נכשלה");accountState={authenticated:false,premium:false,plan:"standard"};window.accountState=accountState;await loadAccountState();closeAuth();}catch(e){setError("homeError",e.message||"ההתנתקות נכשלה");}}
 document.getElementById("account").addEventListener("click",openAccount);document.getElementById("authInstrument").addEventListener("change",function(){setInstrument(this.value)});document.addEventListener("keydown",function(e){if(e.key==="Escape"){closeThemeSettings();closeChordActions();closeDiagram();closeSideMenu();}});document.getElementById("songMatchYes").addEventListener("click",acceptSongMatch);document.getElementById("songMatchNo").addEventListener("click",declineSongMatch);document.getElementById("loginBtn").addEventListener("click",function(){openAuth("login")});
 document.querySelector(".top-right").addEventListener("click",function(e){var b=e.target.closest("#loginBtn,#registerBtn");if(!b)return;e.preventDefault();e.stopPropagation();openAuth(b.id==="registerBtn"?"register":"login");},true);document.getElementById("registerBtn").addEventListener("click",function(){openAuth("register")});document.getElementById("logoutBtn").addEventListener("click",logoutGoogle);document.getElementById("loginTab").addEventListener("click",function(){setAuthMode("login")});document.getElementById("registerTab").addEventListener("click",function(){setAuthMode("register")});
-initViewSettings();initializeSideMenuHosts();updateMessageMenuVisibility(false,false);loadPremiumInfo();loadAccountState().then(function(){if(accountState.isAdmin){if(typeof loadAdminOperations==="function")loadAdminOperations();if(typeof loadAdminMessages==="function")loadAdminMessages();}});
+initViewSettings();initializeSideMenuHosts();updateMessageMenuVisibility(false,false);loadPremiumInfo();showApiOnboarding();loadAccountState().then(function(){if(accountState.isAdmin){if(typeof loadAdminOperations==="function")loadAdminOperations();if(typeof loadAdminMessages==="function")loadAdminMessages();}});
 document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")showDownloadReturnPrompt();});
 window.addEventListener("pageshow",function(){showDownloadReturnPrompt();loadAccountState().then(function(){if(accountState.isAdmin){loadAdminOperations();loadAdminMessages();}});});
 setTimeout(showDownloadReturnPrompt,700);
