@@ -857,8 +857,8 @@ app.put("/api/history/:id",async function(req,res){
 app.post("/api/search-song",async function(req,res){
  const session=await authSession(req);
  if(!session)return res.status(401).json({error:"יש להתחבר לחשבון לפני חיפוש שיר"});
- const apiKey=String(req.headers["x-gemini-api-key"]||"").trim();
- if(!apiKey)return res.status(401).json({error:"יש להזין מפתח Gemini API לפני חיפוש"});
+ const apiKey=String(req.headers["x-gemini-analysis-key"]||"").trim();
+ if(!apiKey)return res.status(401).json({error:"יש להזין מפתח Gemini API שני לפני חיפוש"});
  const artist=String(req.body&&req.body.artist||"").trim();
  const title=String(req.body&&req.body.title||"").trim();
  const details=String(req.body&&req.body.details||"").trim();
@@ -991,11 +991,11 @@ app.post("/api/premium/checkout",async function(req,res){
 app.get("/api/premium/confirm",async function(req,res){const session=await authSession(req),sessionId=String(req.query.session_id||"").trim();if(!session)return res.status(401).json({error:"יש להתחבר עם Google לפני אישור התשלום."});if(!sessionId)return res.status(400).json({error:"חסר מזהה תשלום."});if(!process.env.STRIPE_SECRET_KEY)return res.status(503).json({error:"מערכת התשלום עדיין לא הוגדרה בשרת."});try{const checkout=await stripeRequest("/v1/checkout/sessions/"+encodeURIComponent(sessionId),"GET");const accountId=accountIdForUser(session.user),paid=checkout&&checkout.status==="complete"&&checkout.payment_status==="paid"&&Number(checkout.amount_total)===PREMIUM_AMOUNT&&String(checkout.currency||"").toLowerCase()===PREMIUM_CURRENCY&&checkout.metadata&&checkout.metadata.account_id===accountId&&checkout.metadata.chord_studio_premium==="1";if(!paid)return res.status(403).json({error:"התשלום לא אומת עבור חשבון Google הזה."});session.premium=true;session.premiumCheckedAt=Date.now();res.json({ok:true,premium:true});}catch(error){console.error("Stripe payment confirmation failed",String(error&&error.stack||error));res.status(502).json({error:"אימות התשלום נכשל: "+String(error&&error.message||error).slice(0,250)});}});
 async function requireUploadAccess(req,res,options){
  const session=await authSession(req);if(!session){res.status(401).json({error:"לא ניתן לפתוח הפעלת אורח. רענן את הדף ונסה שוב."});return false;}
- const requireApiKey=!(options&&options.requireApiKey===false),apiKey=String(req.headers["x-gemini-api-key"]||"").trim();if(requireApiKey&&!apiKey){res.status(401).json({error:"חייבים להזין מפתח Gemini API לפני העלאת קובץ."});return false;}
+ const requireApiKey=!(options&&options.requireApiKey===false),apiKey=String(req.headers["x-gemini-api-key"]||"").trim(),analysisApiKey=String(req.headers["x-gemini-analysis-key"]||"").trim();if(requireApiKey&&(!apiKey||!analysisApiKey)){res.status(401).json({error:"חייבים להזין שני מפתחות Gemini API: מפתח לתמלול ומפתח לניתוח."});return false;}
  const premium=await isPremiumSession(session);if(options&&options.premiumRequired&&!premium){res.status(403).json({error:"הפעולה זמינה במסלול Premium בלבד."});return false;}
  let usageReservation=null;
  if(!session.anonymous&&!premium&&!(options&&options.validateGeminiKey===false)){const usage=await reserveDailyUsage(accountIdForUser(session.user));if(!usage.allowed){const resetAt=nextDailyReset().toISOString();res.set("Retry-After",String(Math.max(1,Math.ceil((new Date(resetAt).getTime()-Date.now())/1000))));res.status(429).json({error:usage.reason==="pending"?"כבר מתבצע ניתוח עבור החשבון הזה. המתן לסיומו.":"המכסה השבועית נוצלה. אפשר לנתח שיר נוסף כשהמכסה תתחדש.",weeklyRemaining:0,dailyRemaining:0,weeklyResetAt:resetAt,dailyResetAt:resetAt});return false;}usageReservation=usage;}
- req.auth={session:session,apiKey:apiKey,premium:premium,usageReservation:usageReservation};logOperation(req.operationId,"access_granted",session.anonymous?"המשתמש נכנס כאורח":premium?"חשבון Premium אומת":usageReservation?"חשבון ומפתח API אומתו; נשמר מקום במכסה השבועית":"החשבון אומת; עדיין לא נשמר מקום במכסת הניתוח","success");return true;
+ req.auth={session:session,apiKey:apiKey,analysisApiKey:analysisApiKey,premium:premium,usageReservation:usageReservation};logOperation(req.operationId,"access_granted",session.anonymous?"המשתמש נכנס כאורח":premium?"חשבון Premium אומת":usageReservation?"חשבון ומפתח API אומתו; נשמר מקום במכסה השבועית":"החשבון אומת; עדיין לא נשמר מקום במכסת הניתוח","success");return true;
 }
 function parseTranscriptionOffset(value){
   if(typeof value==="number"&&Number.isFinite(value))return Math.max(0,value);
@@ -1069,9 +1069,7 @@ async function transcribeWithGemini(apiKey,audioBase64,mimeType,operationIdValue
   const startedAt=Date.now(),maxRetries=10,retryDelayMs=60000;
   for(let attempt=0;;attempt++){
     const controller=new AbortController();
-    const timeoutMs=stage==="final_reconciliation"
-    ?Math.max(30000,Math.min(90000,Number(process.env.GEMINI_RECONCILIATION_TIMEOUT_MS)||90000))
-    :Math.max(30000,Number(process.env.GEMINI_TIMEOUT_MS)||240000);
+    const timeoutMs=Math.max(30000,Number(process.env.GEMINI_TIMEOUT_MS)||240000);
     const timeout=setTimeout(function(){controller.abort();},timeoutMs);
     try{
       logOperation(operationIdValue,"transcription_started","מתחיל תמלול מלא באמצעות "+TRANSCRIBE_MODEL+"; ניסיון "+(attempt+1));
@@ -1311,7 +1309,9 @@ async function analyzeWithGemini(apiKey,audioBase64,mimeType,prompt,operationIdV
  for(let attempt=0;;attempt++){
   try{
    const controller=new AbortController();
-   const timeoutMs=Math.max(30000,Number(process.env.GEMINI_TIMEOUT_MS)||240000);
+   const timeoutMs=stage==="final_reconciliation"
+    ?Math.max(30000,Math.min(90000,Number(process.env.GEMINI_RECONCILIATION_TIMEOUT_MS)||90000))
+    :Math.max(30000,Number(process.env.GEMINI_TIMEOUT_MS)||240000);
    const timeout=setTimeout(function(){controller.abort();},timeoutMs);
    let response;
    try{
@@ -1341,7 +1341,7 @@ async function analyzeWithGemini(apiKey,audioBase64,mimeType,prompt,operationIdV
 }
 
 app.post("/api/verify/:id",async function(req,res){
- const session=await authSession(req),apiKey=String(req.headers["x-gemini-api-key"]||"").trim(),id=String(req.params.id||"").replace(/[^a-zA-Z0-9_-]/g,"").slice(0,80),pending=pendingVerifications.get(id);
+ const session=await authSession(req),apiKey=String(req.headers["x-gemini-analysis-key"]||"").trim(),id=String(req.params.id||"").replace(/[^a-zA-Z0-9_-]/g,"").slice(0,80),pending=pendingVerifications.get(id);
  if(!session)return res.status(401).json({error:"יש להתחבר עם Google לפני האימות."});
  if(!apiKey)return res.status(401).json({error:"יש להזין מפתח Gemini API לפני האימות."});
  if(!pending)return res.status(404).json({error:"לא נמצאה תוצאת ניתוח זמינה לאימות. הרץ ניתוח ראשוני מחדש."});
@@ -1482,7 +1482,7 @@ app.post("/api/analyze",async function(req,res){
     ].join("\n");
     let finalAnalysis;
     try {
-      finalAnalysis=cleanAnalysis(await analyzeWithGemini(req.auth.apiKey,audioBase64,mimeType,reconciliationPrompt,req.operationId,"final_reconciliation"));
+      finalAnalysis=cleanAnalysis(await analyzeWithGemini(req.auth.analysisApiKey,audioBase64,mimeType,reconciliationPrompt,req.operationId,"final_reconciliation"));
     } catch(reconciliationError) {
       logOperation(req.operationId,"reconciliation_local_fallback","Gemini Flash Lite לא השלים את עיצוב התוצאה; ממשיכים מתמלול Gemini Transcribe ומציר Chordino ללא אובדן נתונים. "+String(reconciliationError&&reconciliationError.message||reconciliationError).slice(0,220),"warning");
       finalAnalysis=buildAnalysisFromEvidence(transcriptionEvidence,chordino,audioMetadata,filenameHintValue);
