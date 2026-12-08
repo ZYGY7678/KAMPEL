@@ -1387,14 +1387,21 @@ app.post("/api/analyze",async function(req,res){
     if(!skipGlobalReuse){
       currentStage="global_song_match";
       logOperation(req.operationId,"song_match_search_started","מחפשים בכל הניתוחים הקיימים של כל המשתמשים לפני Gemini ו-Chordino");
-      const reusableMatches=await findReusableSongMatches({filename:filenameHintValue,audioMetadata:audioMetadata,audioSha256:audioSha256ForMatch,durationSeconds:Number(audioMetadata&&audioMetadata.duration)||0});
+      let reusableMatches=[];
+      try{
+        reusableMatches=await findReusableSongMatches({filename:filenameHintValue,audioMetadata:audioMetadata,audioSha256:audioSha256ForMatch,durationSeconds:Number(audioMetadata&&audioMetadata.duration)||0});
+      }catch(matchError){
+        const detail=String(matchError&&matchError.message||matchError).slice(0,300);
+        console.warn("Global song match unavailable; continuing with fresh analysis:",detail);
+        logOperation(req.operationId,"song_match_unavailable","חיפוש התאמות קודמות אינו זמין כרגע; ממשיכים לניתוח חדש. "+detail,"warning");
+      }
       if(reusableMatches.length){
         const match=reusableMatches[0];
         logOperation(req.operationId,"song_match_found","נמצאה התאמה לשיר שכבר נותח: "+match.title+" — "+match.artist+"; "+match.method,"success");
         res.setHeader("Cache-Control","no-store");
         return res.json({match:{id:match.id,title:match.title,artist:match.artist,duration:match.duration,method:match.method},operationId:req.operationId});
       }
-      logOperation(req.operationId,"song_match_none","לא נמצאה התאמה מספקת; ממשיכים לניתוח מלא");
+      if(!reusableMatches.length)logOperation(req.operationId,"song_match_none","לא נמצאה התאמה מספקת או שחיפוש ההתאמות לא היה זמין; ממשיכים לניתוח מלא");
     }
     currentStage="access_check";
     const finalAccess=await requireUploadAccess(req,res,{consumeDaily:true,validateGeminiKey:true,requireApiKey:true});
