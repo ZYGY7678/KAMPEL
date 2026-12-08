@@ -777,7 +777,7 @@ app.post("/api/auth/login",async function(req,res){
 app.get("/api/auth/me",async function(req,res){
  try{
    const session=await authSession(req);
-   if(!session)return res.set("Cache-Control","no-store").json({authenticated:false,premium:false,plan:"standard",weeklyRemaining:null,weeklyUsed:null,weeklyResetAt:null,dailyRemaining:null,dailyUsed:null,dailyResetAt:null,paymentConfigured:Boolean(process.env.STRIPE_SECRET_KEY),apiKeyRequired:true});
+   if(session&&session.anonymous)return res.set("Cache-Control","no-store").json({authenticated:true,user:session.user,isAdmin:false,premium:false,plan:"standard",weeklyRemaining:1,weeklyUsed:0,weeklyResetAt:null,dailyRemaining:1,dailyUsed:0,dailyResetAt:null,paymentConfigured:false,apiKeyRequired:true,anonymous:true});\n   if(!session)return res.set("Cache-Control","no-store").json({authenticated:false,premium:false,plan:"standard",weeklyRemaining:null,weeklyUsed:null,weeklyResetAt:null,dailyRemaining:null,dailyUsed:null,dailyResetAt:null,paymentConfigured:Boolean(process.env.STRIPE_SECRET_KEY),apiKeyRequired:true});
    const premium=await isPremiumSession(session),usage=premium?{remaining:null,used:null}:{};
    if(!premium)Object.assign(usage,await getDailyUsage(accountIdForUser(session.user)));
    return res.set("Cache-Control","no-store").json({
