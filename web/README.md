@@ -1,37 +1,14 @@
 # Chord Studio
 
-Professional song-to-chords-and-lyrics web app.
+מעלים שיר ומקבלים מילים עם אקורדים.
 
-## Stack
+- `server.js`: Express. מריץ במקביל תמלול (Gemini) וזיהוי אקורדים (מנוע Chordino הנפרד), ומחזיר תוצאה אחת בזרם.
+- `merge.js`: מציב כל אקורד מעל המילה שמתאימה לו בזמן.
+- `public/`: ממשק RTL. הגבהה/הנמכה, אקורדים פשוטים, העתקה והדפסה.
 
-- Node.js + Express
-- Gemini 3.8 Flash
-- Gemini Files API for audio
-- Two-pass high-reasoning analysis and verification
-- Native DOCX export
-- Responsive RTL-first UI
+משתני סביבה: `GEMINI_API_KEY`, `LOCAL_AUDIO_ENGINE_URL`, `LOCAL_AUDIO_ENGINE_TOKEN`.
+אופציונלי: `GEMINI_MODEL`, `MAX_UPLOAD_MB` (ברירת מחדל 14), `LOCAL_AUDIO_ENGINE_TIMEOUT_MS`.
 
-## Required environment variable
+אין Supabase ואין התחברות. אם חלק אחד נכשל (תמלול או אקורדים), מוצג החלק השני עם הודעה.
 
-GEMINI_API_KEY
-
-The API key is only read by the server and is never sent to the browser.
-
-## Render
-
-The root repository includes render.yaml. The service uses web/ as rootDir, auto-deploys from the tracked branch, and exposes /api/health.
-
-## Notes on accuracy
-
-The system deliberately uses a two-pass Gemini pipeline. The first pass extracts word-level lyric timing, chord events, key and sections. The second pass audits the first pass against the same audio before the result is shown.
-
-Absolute 100 percent automatic accuracy cannot be guaranteed for every recording. The editor therefore includes manual-safe controls, tone transposition and chord simplification so the result remains editable.
-
-## Local
-
-Run inside web/:
-
-npm install
-npm start
-
-Open http://localhost:10000
+הרצה מקומית: `npm install && npm start`, ואז http://localhost:10000
